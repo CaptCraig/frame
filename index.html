@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Picture Frame</title>
+<meta name="apple-mobile-web-app-title" content="Frame">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* VOICE: quiet, domestic, a thing that sits on the counter and just works
+   IDEA: a gallery picture frame — the photo is the face, the settings are the label on the back
+   PICTURE: the live photo itself, edge to edge, crossfading
+   COLOUR and TYPE: gallery-wall charcoal, warm linen ink, one brass accent; Figtree
+   LAYOUT: full-screen viewer; one setup sheet (photos grid, timing, schedule, power) in a single calm column */
+:root{color-scheme:dark;--bg:#141313;--panel:#1f1d1b;--line:#38332e;--ink:#f1ebe2;--dim:#a79e92;--brass:#d6a54a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Helvetica Neue",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+button.on{background:var(--brass);color:#1a1408;border-color:var(--brass);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#view{position:fixed;inset:0;background:#000}
+#view img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity 1.2s ease}
+#view img.show{opacity:1}
+#blank{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;flex-direction:column;color:#3a3633;text-align:center;padding:24px}
+#blank b{font-size:clamp(40px,9vw,96px);font-weight:300;color:#2d2a27}
+#empty{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:var(--bg);text-align:center;padding:24px}
+#empty h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0}
+#empty p{color:var(--dim);max-width:34em;margin:0}
+#hud{position:fixed;left:0;right:0;bottom:0;padding:16px max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-bottom));display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;background:linear-gradient(transparent,rgba(0,0,0,.75));opacity:0;pointer-events:none;transition:opacity .3s}
+#hud.vis{opacity:1;pointer-events:auto}
+#hud button{background:rgba(31,29,27,.85);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#hud .info{color:var(--dim);font-size:14px;padding:0 8px;white-space:nowrap}
+</style>
+<div id="view"><img id="imA" alt=""><img id="imB" alt=""></div>
+<div id="blank"><b id="clock"></b><span id="blankWhy"></span></div>
+<div id="empty"><h1>No pictures yet</h1><p>Add photos from this iPad. They stay on this device only — nothing is uploaded anywhere.</p><button class="on" id="emptyAdd">Add photos</button></div>
+<div id="hud">
+  <button id="bPrev" aria-label="Previous">◀ Back</button>
+  <button id="bPlay">Pause</button>
+  <button id="bNext" aria-label="Next">Next ▶</button>
+  <button id="bDir">Direction: forward</button>
+  <span class="info" id="hudInfo"></span>
+  <button id="bFull">Full screen</button>
+  <button id="bSetup">Setup</button>
+</div>
+
+<style>
+#sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;display:none;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#sheet.open{display:block}
+.wrap{max-width:860px;margin:0 auto}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0 16px;border-bottom:1px solid var(--line)}
+.top h1{flex:1;font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:800}
+section{padding:24px 0;border-bottom:1px solid var(--line)}
+section h2{font-size:20px;margin:0 0 4px}
+.note{color:var(--dim);font-size:14px;margin:0 0 14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.row label{color:var(--dim)}
+input[type=time],select{min-height:44px;font-size:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+input[type=range]{flex:1;min-width:180px;accent-color:var(--brass);height:44px}
+.big{font-size:28px;font-weight:800;color:var(--brass);min-width:5ch;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:12px}
+.th{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:2px solid transparent;padding:0;background:#000}
+.th img{width:100%;height:100%;object-fit:cover;display:block;transition:opacity .2s,filter .2s}
+.th.off img{opacity:.3;filter:grayscale(1)}
+.th.inc{border-color:var(--brass)}
+.th .tick{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--brass);color:#1a1408;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.th.off .tick{background:rgba(0,0,0,.6);color:transparent;border:2px solid #fff8}
+.th.del{border-color:#d0574a}.th.del .tick{background:#d0574a;color:#fff}
+.days button{min-width:52px;padding:0 10px}
+.batt{display:flex;align-items:center;gap:14px;margin:8px 0 4px}
+.cell{width:70px;height:32px;border:2px solid var(--ink);border-radius:6px;position:relative;padding:2px}
+.cell::after{content:"";position:absolute;right:-7px;top:9px;width:4px;height:10px;background:var(--ink);border-radius:0 2px 2px 0}
+.cell i{display:block;height:100%;border-radius:3px;background:var(--brass)}
+#prog{color:var(--brass);font-size:14px}
+</style>
+<div id="sheet" role="dialog" aria-label="Setup"><div class="wrap">
+  <div class="top"><h1>Picture frame</h1>
+    <button id="master" class="on">Frame is ON</button>
+    <button id="close" class="on">Start showing</button></div>
+
+  <section>
+    <h2>Pictures</h2>
+    <p class="note">Tap a thumbnail to include or leave it out of the show. Lit = shown. Photos are kept in this browser on this iPad only.</p>
+    <div class="row">
+      <button id="add" class="on">Add photos</button>
+      <button id="all">Include all</button>
+      <button id="none">Include none</button>
+      <button id="delMode">Delete…</button>
+      <span id="count" class="note" style="margin:0"></span>
+      <span id="prog"></span>
+    </div>
+    <div class="row" id="delBar" hidden><span class="note" style="margin:0">Tap pictures to mark for deletion.</span><button id="delGo" style="border-color:#d0574a">Delete marked</button><button id="delCancel">Cancel</button></div>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section>
+    <h2>Viewing time</h2>
+    <p class="note">How long each picture stays up. Order is shuffled; every picture shows once before any repeats.</p>
+    <div class="row"><span class="big" id="durTxt"></span><input type="range" id="dur" min="0" max="17" step="1" aria-label="Seconds per picture"></div>
+    <div class="row"><label for="fit">Fit</label>
+      <select id="fit"><option value="contain">Whole picture (black bars)</option><option value="cover">Fill screen (crop edges)</option></select></div>
+  </section>
+
+  <section>
+    <h2>Daily schedule</h2>
+    <p class="note">Outside these hours the screen goes black with a dim clock. Set both times equal to run all day.</p>
+    <div class="row"><label for="tOn">On at</label><input type="time" id="tOn"><label for="tOff">Off at</label><input type="time" id="tOff"></div>
+    <div class="row days" id="days"></div>
+    <p class="note" id="schedNow"></p>
+  </section>
+
+  <section>
+    <h2>Power</h2>
+    <div class="batt"><div class="cell"><i id="bLevel" style="width:0"></i></div><span class="big" id="bPct">—</span><span id="bState" class="note" style="margin:0"></span></div>
+    <p class="note" id="bNote"></p>
+    <div class="row"><button id="onlyCharge">Only show while charging</button></div>
+    <div class="row"><label for="lowPct">Go dark below</label><select id="lowPct"><option value="0">never</option><option>10</option><option>20</option><option>30</option><option>50</option></select><span class="note" style="margin:0">% battery</span></div>
+  </section>
+  <p class="note" style="padding-top:16px">Works with no internet once installed. For a frame on the counter: Settings → Display → Auto-Lock → Never, and turn on Guided Access to lock the iPad into this app.</p>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const DURS=[3,5,8,10,15,20,30,45,60,90,120,180,300,600,900,1200,1800,3600];
+const fmtDur=s=>s<60?s+' s':s<3600?(s/60)+' min':(s/3600)+' hr';
+const DAYN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let S={durI:4,fit:'contain',tOn:'07:00',tOff:'22:00',days:[1,1,1,1,1,1,1],master:true,onlyCharge:false,low:0,dir:1};
+try{Object.assign(S,JSON.parse(localStorage.getItem('pframe')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('pframe',JSON.stringify(S))}catch(e){}};
+
+/* ---- IndexedDB photo store ---- */
+let db=null,photos=[];// {id,inc,thumb(blob),full(blob)}
+const urls=new Map();
+function openDB(){return new Promise(r=>{try{const q=indexedDB.open('pframe',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})}
+function tx(mode,fn){return new Promise(r=>{if(!db)return r();const t=db.transaction('p',mode);const st=t.objectStore('p');const out=fn(st);t.oncomplete=()=>r(out&&out.result);t.onerror=()=>r()})}
+const put=p=>tx('readwrite',st=>st.put(p));
+const del=id=>tx('readwrite',st=>st.delete(id));
+const url=(p,k)=>{const key=p.id+k;if(!urls.has(key))urls.set(key,URL.createObjectURL(p[k]));return urls.get(key)};
+
+function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>res([im,u]);im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
+function scale(im,max,q){const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',q))}
+async function addFiles(files){
+  let n=0;
+  for(const f of files){
+    $('prog').textContent=`Adding ${++n} of ${files.length}…`;
+    try{const [im,u]=await loadImg(f);
+      const p={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),inc:true,full:await scale(im,2732,.88),thumb:await scale(im,320,.75),added:Date.now()};
+      URL.revokeObjectURL(u);photos.push(p);await put(p);
+    }catch(e){}
+  }
+  $('prog').textContent='';renderGrid();resetDeck();if(!cur)advance(0);
+}
+
+/* ---- thumbnail grid ---- */
+let delMode=false;const marked=new Set();
+function renderGrid(){
+  const inc=photos.filter(p=>p.inc).length;
+  $('count').textContent=photos.length?`${inc} of ${photos.length} shown`:'';
+  $('grid').innerHTML=photos.map(p=>{const cls=delMode?(marked.has(p.id)?'del':'off'):(p.inc?'inc':'off');
+    return `<button class="th ${cls}" data-id="${p.id}" aria-pressed="${p.inc}" aria-label="Picture"><img src="${url(p,'thumb')}" alt="" loading="lazy"><span class="tick">${delMode?'×':'✓'}</span></button>`}).join('');
+}
+$('grid').addEventListener('click',e=>{const b=e.target.closest('.th');if(!b)return;const p=photos.find(x=>x.id===b.dataset.id);if(!p)return;
+  if(delMode){marked.has(p.id)?marked.delete(p.id):marked.add(p.id)}else{p.inc=!p.inc;put(p);resetDeck()}renderGrid()});
+$('add').onclick=$('emptyAdd').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)addFiles(f)};
+$('all').onclick=()=>{photos.forEach(p=>{p.inc=true;put(p)});resetDeck();renderGrid()};
+$('none').onclick=()=>{photos.forEach(p=>{p.inc=false;put(p)});resetDeck();renderGrid()};
+$('delMode').onclick=()=>{delMode=true;marked.clear();$('delBar').hidden=false;renderGrid()};
+$('delCancel').onclick=()=>{delMode=false;$('delBar').hidden=true;renderGrid()};
+$('delGo').onclick=async()=>{for(const id of marked){await del(id);for(const k of['thumb','full']){const u=urls.get(id+k);if(u){URL.revokeObjectURL(u);urls.delete(id+k)}}}
+  photos=photos.filter(p=>!marked.has(p.id));delMode=false;$('delBar').hidden=true;resetDeck();renderGrid()};
+
+/* ---- shuffled deck with history (so Back and reverse are true reverses) ---- */
+let hist=[],pos=-1,cur=null,timer=null,playing=true,front=$('imA'),back=$('imB');
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function resetDeck(){const ids=new Set(photos.filter(p=>p.inc).map(p=>p.id));hist=hist.slice(0,pos+1).filter(id=>ids.has(id));pos=hist.length-1;if(cur&&!ids.has(cur))advance(1)}
+function refill(){const pool=photos.filter(p=>p.inc).map(p=>p.id);if(!pool.length)return;let bag=shuffle(pool.slice());if(bag.length>1&&bag[0]===hist[hist.length-1])bag.push(bag.shift());hist.push(...bag)}
+function advance(step){
+  const pool=photos.filter(p=>p.inc);if(!pool.length){cur=null;front.classList.remove('show');updateState();return}
+  pos+=step;if(pos<0){// going back past the start: prepend a fresh shuffle
+    const bag=shuffle(pool.map(p=>p.id));hist=bag.concat(hist);pos+=bag.length}
+  while(pos>=hist.length)refill();
+  if(step===0&&pos<0)pos=0;
+  show(hist[pos]);
+}
+function show(id){const p=photos.find(x=>x.id===id);if(!p)return;cur=id;
+  back.style.objectFit=S.fit;back.onload=()=>{back.classList.add('show');front.classList.remove('show');[front,back]=[back,front]};back.src=url(p,'full');
+  const n=pos%Math.max(1,photos.filter(x=>x.inc).length)+1;$('hudInfo').textContent=`${fmtDur(DURS[S.durI])} each`;schedule()}
+function schedule(){clearTimeout(timer);if(playing&&live())timer=setTimeout(()=>advance(S.dir),DURS[S.durI]*1000)}
+
+/* ---- HUD ---- */
+let hudT;const hud=$('hud');
+function poke(){hud.classList.add('vis');clearTimeout(hudT);hudT=setTimeout(()=>hud.classList.remove('vis'),4000)}
+$('view').addEventListener('click',poke);$('blank').addEventListener('click',poke);
+let tx0=null;$('view').addEventListener('touchstart',e=>{tx0=e.touches[0].clientX},{passive:true});
+$('view').addEventListener('touchend',e=>{if(tx0==null)return;const dx=e.changedTouches[0].clientX-tx0;tx0=null;if(Math.abs(dx)>60)advance(dx<0?1:-1)});
+$('bPrev').onclick=()=>{advance(-1);poke()};$('bNext').onclick=()=>{advance(1);poke()};
+$('bPlay').onclick=()=>{playing=!playing;$('bPlay').textContent=playing?'Pause':'Play';schedule();poke()};
+const dirTxt=()=>$('bDir').textContent='Direction: '+(S.dir>0?'forward':'reverse');
+$('bDir').onclick=()=>{S.dir=-S.dir;save();dirTxt();schedule();poke()};
+$('bFull').onclick=()=>{const d=document.documentElement;try{const r=(d.requestFullscreen||d.webkitRequestFullscreen).call(d);r&&r.catch&&r.catch(()=>{})}catch(e){}};
+$('bSetup').onclick=()=>{$('sheet').classList.add('open');renderGrid()};
+$('close').onclick=()=>{$('sheet').classList.remove('open');if(!cur)advance(0);updateState();poke()};
+document.addEventListener('keydown',e=>{if($('sheet').classList.contains('open'))return;if(e.key==='ArrowRight')advance(1);if(e.key==='ArrowLeft')advance(-1);if(e.key===' ')$('bPlay').click()});
+
+/* ---- timing, fit ---- */
+$('dur').value=S.durI;const durUpd=()=>$('durTxt').textContent=fmtDur(DURS[S.durI]);durUpd();
+$('dur').oninput=e=>{S.durI=+e.target.value;durUpd();save();schedule()};
+$('fit').value=S.fit;$('fit').onchange=e=>{S.fit=e.target.value;save();front.style.objectFit=back.style.objectFit=S.fit};
+front.style.objectFit=back.style.objectFit=S.fit;
+
+/* ---- schedule ---- */
+$('tOn').value=S.tOn;$('tOff').value=S.tOff;
+$('tOn').onchange=e=>{S.tOn=e.target.value;save();updateState()};$('tOff').onchange=e=>{S.tOff=e.target.value;save();updateState()};
+const drawDays=()=>$('days').innerHTML=DAYN.map((d,i)=>`<button data-d="${i}" class="${S.days[i]?'on':''}" aria-pressed="${!!S.days[i]}">${d}</button>`).join('');
+drawDays();$('days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.days[+b.dataset.d]^=1;save();drawDays();updateState()});
+const mins=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+function inSchedule(d=new Date()){const now=d.getHours()*60+d.getMinutes(),a=mins(S.tOn),b=mins(S.tOff);
+  if(a===b)return!!S.days[d.getDay()];
+  if(a<b)return!!S.days[d.getDay()]&&now>=a&&now<b;
+  // overnight window: belongs to the day it started
+  if(now>=a)return!!S.days[d.getDay()];return now<b&&!!S.days[(d.getDay()+6)%7]}
+$('master').onclick=()=>{S.master=!S.master;save();updateState()};
+
+/* ---- power ---- */
+let bat=null;
+$('onlyCharge').onclick=()=>{S.onlyCharge=!S.onlyCharge;save();updateState()};
+$('lowPct').value=S.low;$('lowPct').onchange=e=>{S.low=+e.target.value;save();updateState()};
+function drawBatt(){
+  if(!bat){$('bPct').textContent='—';$('bState').textContent='';$('bNote').textContent='This browser does not report battery level. Safari on iPad keeps it private, so the charging rules below only work in browsers that share it (e.g. Chrome on Android or a laptop). On iPad, use a Shortcuts automation instead — see the note in chat.';return}
+  const pct=Math.round(bat.level*100);$('bPct').textContent=pct+'%';$('bLevel').style.width=pct+'%';
+  $('bState').textContent=bat.charging?'charging':'on battery';$('bNote').textContent='';}
+function powerOK(){if(!bat)return true;if(S.onlyCharge&&!bat.charging)return false;if(S.low&&!bat.charging&&bat.level*100<S.low)return false;return true}
+if(navigator.getBattery){navigator.getBattery().then(b=>{bat=b;['levelchange','chargingchange'].forEach(ev=>b.addEventListener(ev,()=>{drawBatt();updateState()}));drawBatt();updateState()}).catch(()=>drawBatt())}else drawBatt();
+
+/* ---- live / dark state, wake lock ---- */
+let lock=null;
+const live=()=>S.master&&inSchedule()&&powerOK();
+async function wake(on){try{if(on&&!lock&&navigator.wakeLock&&document.visibilityState==='visible'){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}else if(!on&&lock){await lock.release();lock=null}}catch(e){}}
+function why(){if(!S.master)return'Frame is off';if(!inSchedule())return`Resumes at ${S.tOn}`;if(bat&&S.onlyCharge&&!bat.charging)return'Waiting for charger';return'Battery low — plug in to resume'}
+function updateState(){
+  const L=live(),has=photos.some(p=>p.inc);
+  $('master').textContent=S.master?'Frame is ON':'Frame is OFF';$('master').classList.toggle('on',S.master);
+  $('onlyCharge').classList.toggle('on',S.onlyCharge);
+  $('schedNow').textContent=inSchedule()?'Inside the schedule right now.':'Outside the schedule right now.';
+  $('empty').style.display=!photos.length&&!$('sheet').classList.contains('open')?'flex':'none';
+  $('blank').style.display=photos.length&&!L?'flex':'none';$('blankWhy').textContent=L?'':why();
+  if(L&&has&&!cur)advance(0);
+  wake(L&&has);schedule();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lock=null;updateState()}});
+setInterval(()=>{const d=new Date();$('clock').textContent=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});updateState()},30000);
+$('clock').textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+dirTxt();
+
+/* ---- offline: cache the app on first visit ---- */
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+
+/* ---- start ---- */
+openDB().then(async d=>{db=d;if(db){photos=(await tx('readonly',st=>st.getAll()))||[];photos.sort((a,b)=>a.added-b.added)}
+  if(!photos.length)$('sheet').classList.add('open');renderGrid();updateState();if(photos.length){advance(0);poke()}});
+}
+</script>
+</body></html>
