@@ -1,6 +1,6 @@
 // Keeps Picture Frame working with no internet after the first visit.
 // Change VERSION when you upload new files so iPads pick up the update.
-const VERSION = 'frame-v1';
+const VERSION = 'frame-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
